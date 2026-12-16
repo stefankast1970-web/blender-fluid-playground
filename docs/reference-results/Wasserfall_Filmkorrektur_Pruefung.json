@@ -1,0 +1,42 @@
+{
+  "bands": [
+    {
+      "z": [
+        3.3,
+        4
+      ],
+      "old_coverage": 0.8866666666666667,
+      "new_coverage": 1.0
+    },
+    {
+      "z": [
+        2.3,
+        3.3
+      ],
+      "old_coverage": 0.2365,
+      "new_coverage": 1.0
+    },
+    {
+      "z": [
+        1.3,
+        2.3
+      ],
+      "old_coverage": 0.008166666666666666,
+      "new_coverage": 1.0
+    },
+    {
+      "z": [
+        0.4,
+        1.3
+      ],
+      "old_coverage": 0.0,
+      "new_coverage": 0.997
+    }
+  ],
+  "median_surface_gpu_ms": 2.7607040405273438,
+  "vertices": 37783,
+  "faces": 38022,
+  "particles_unchanged": true,
+  "pools_unchanged": true,
+  "note": "Projected mesh coverage in x/z; not a validation of physical film thickness or reconstructed volume."
+}

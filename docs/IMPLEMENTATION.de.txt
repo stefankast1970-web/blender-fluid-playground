@@ -1,0 +1,308 @@
+WASSERFALL - EXPERIMENTELLE ADAPTIVE FILM-TEILCHEN AUF DER GPU
+
+Start
+-----
+Wasserfall_FluidSheets_starten.cmd doppelklicken.
+Der Starter bevorzugt Blender 5.2, sonst 4.5. Alle Dateien zusammen belassen.
+Manuell: Wasserfall_FluidSheets.blend oeffnen, Scripting >
+START_FLUID_SHEETS.py auswaehlen und ausfuehren. Layout > N > GPU Wasser.
+Die bisherige Version Wasserfall_GPU.blend und ihr Script bleiben separat.
+
+Bedienung
+---------
+Duenne Filme erhalten: gesamte adaptive Anpassung einschalten.
+An Kante verfeinern: Wasserpakete vor dem Ueberlauf vorbeugend vervierfachen.
+Positionskorrektur: Staerke der anisotropen Umverteilung, 0 schaltet sie aus.
+Standard: Kantenverfeinerung ein, Positionskorrektur 0,35.
+Die Verschiebung ist global auf 2,5 mm pro Anpassungsrunde begrenzt.
+Die Geschwindigkeit wird am neuen Ort aus dem vorherigen Feld interpoliert;
+die geometrische Verschiebung wird nicht als zusaetzliche Geschwindigkeit benutzt.
+Yu / Turk im Wasserfall: anisotrope Oberflaechenrekonstruktion einschalten.
+Duenne Filme darstellen: geometrische Duennfilm-Rekonstruktion einschalten.
+Filmdicke: minimale lokale Kernel-Dicke als Darstellungsziel, Standard 0,012 m.
+Dies beeinflusst nur das sichtbare Mesh. Zum direkten Vergleich Pause druecken
+und Duenne Filme darstellen aus-/einschalten. Es werden dabei keine Teilchen
+bewegt und keine Massen, Geschwindigkeiten oder Physikparameter veraendert.
+Die tatsaechliche Mesh-Dicke ist wegen Rasterung und Glaettung eine Naeherung.
+Die Funktionen sind standardmaessig aktiv. Pause, Neu starten, Einzelschritt und
+Rechenteilchen zeigen funktionieren wie in der vorherigen GPU-Variante.
+Die Anzeige nennt aktuelle Teilchenzahl, Teilungen, Fusionen, Kantenverfeinerungen,
+maximale letzte Positionskorrektur und Gesamtmasse
+in Einheiten eines urspruenglichen Wasserpakets. Die Rechenteilchenansicht
+zeigt kleinere Massen mit kleineren Kugeln. Die Masse bleibt rund 66.372,
+auch wenn die Zahl der Rechenteilchen steigt oder sinkt.
+
+Wichtig fuer den Vergleich der Physik: Duenne Filme erhalten auszuschalten
+entfernt vorhandene kleine Teilchen
+nicht sofort. Es beendet die weitere Teilung UND Fusion. Fuer zwei Laeufe
+mit denselben Anfangsbedingungen Neu starten verwenden und vorher umschalten.
+Ein Neustart beginnt bei der anfaenglichen Fuellung. Der GPU-Zustand ist nicht
+vollstaendig in der blend-Datei gespeichert; sie enthaelt den sichtbaren Mesh.
+
+Umsetzung
+---------
+Experimentelle PBF-Anpassung der Split-/Merge-Idee von Ando, Thuerey und
+Tsuruno (2012). Es ist keine vollstaendige Implementierung ihres FLIP-Solvers.
+Die bereits vorhandene GPU-PBF-Physik wird weiterhin verwendet.
+
+Alle Nachbarsuchen, PCA, Kandidatentests, Teilungen, Fusionen und die
+Verdichtung des Teilchenarrays laufen in DirectCompute auf der GPU.
+Die CPU liest bei der Anpassung zwei Zaehler, mit Kantenverfeinerung drei, zurueck, um die
+naechsten GPU-Dispatches und Blender-Meshes auf die neue Anzahl anzupassen.
+Das bedeutet zusaetzliche Synchronisation; es ist keine rein asynchrone Kette.
+
+Alle vier Physikschritte (rund 22 ms Simulationszeit):
+* In einem schmalen Bereich an der Kante (y=0,38..0,85, z=4,17..4,53 m)
+  ankommende Pakete mit mehr als 0,55 Anfangsmassen in vier gleich schwere
+  Kinder aufteilen. Ihre Positionen liegen symmetrisch quer zum Kanal und
+  entlang der Stroemung. Schwerpunkte, Masse und Impuls bleiben erhalten.
+  Kandidaten innerhalb der Plattform/Waende werden verworfen. Ein globaler
+  atomarer Kapazitaetstest verhindert uninitialisierte Slots bei voller GPU.
+* Flache Nachbarschaften erkennen: kleinster/groesster PCA-Eigenwert <= 0,2,
+  mittlerer/groesster >= 0,15, mindestens acht Nachbarn, geringe Dichte.
+  Im Fallband z=0,48..4,12 m und bei aktivierter Kantenverfeinerung auch an
+  der Kante. Einzelne Straehnen werden weiterhin ausgelassen.
+* Anisotrope Positionskorrektur nach den Gleichungen 19-22 des Papers:
+  inverse Kovarianzmatrizen beider Nachbarn mitteln, den Abstand damit
+  transformieren und eine schwache Umverteilung mit dem W_smooth-Kernel
+  berechnen. Eigenwertverhaeltnis auf 8 begrenzt. PBF-Anpassungen sind
+  massenbalancierte symmetrische Paare, Projektion in ihre gemeinsame
+  Tangentialebene und ein fuer alle Teilchen gleicher Verschiebungsfaktor.
+  Der Faktor begrenzt jede Verschiebung auf maximal 0,05*d = 2,5 mm.
+  Kollisionsgefaehrdete Verschiebungen werden ausgelassen.
+* Geschwindigkeit am neuen Ort per massengewichtetem W_sharp aus den
+  unveraenderten alten Positionen/Geschwindigkeiten interpolieren. Danach
+  Nachbarsuche aufbauen. Das vermeidet einen kuenstlichen dp/dt-Impuls.
+* Sich voneinander entfernende Paare mit 1,7 bis 3,5 lokalen Abstaenden suchen (an der Kante ab 1,4).
+  Ein Kandidat muss in beiden lokalen Filmebenen liegen; sein Abstand zu
+  vorhandenen Teilchen muss mindestens 0,8 lokale Abstaende betragen.
+  Der lokale Abstand wird mit der Kubikwurzel der Teilchenmasse skaliert.
+* Nahe Kandidaten unterdruecken und Eltern atomar reservieren, damit kein
+  Wasserpaket in derselben Runde mehrfach geteilt wird.
+* Ein neues Paket erhaelt (mi+mj)/3 Masse. Die Eltern behalten jeweils 2/3
+  ihrer Masse. Massenmittel von Position und Geschwindigkeit erhalten dabei
+  Gesamtmasse, Schwerpunkt und Gesamtimpuls bis auf Gleitkomma-Rundung.
+* Im unteren Becken werden nahe, gegenseitig naechste Fragmente vereinigt.
+  Nur zwei bereits kleinere Fragmente werden vereinigt, bis maximal 1,05
+  Anfangsmassen. Ganze Wasserpakete bleiben erhalten. Ihr Massenmittel wird
+  uebernommen; so koennen Viertelpakete wieder zu ganzen Paketen werden.
+
+Die PBF-Dichte, Constraint-Gradienten, inverse Massen, XSPH-Viskositaet und
+Oberflaechenkerne beruecksichtigen jetzt unterschiedliche Teilchenmassen.
+Der physikalische Nachbarschaftsradius bleibt 10 cm; der nominelle Abstand
+bleibt 5 cm. Eine kleinere Masse bedeutet hier feinere Abtastung bei gleichem
+Kernelradius, keine neue physikalisch kleinere Nachbarschaftsskala.
+Die Kapazitaet ist auf 99.140 Teilchen begrenzt. Ab 0,2 Anfangsmassen wird
+nicht weiter geteilt; ein letzter Split kann die Eltern auf rund 0,133 bringen.
+
+Abweichungen und Grenzen
+-----------------------
+Die Darstellung besitzt jetzt zusaetzlich eine geometrische Film-Erkennung:
+Mindestens zwoelf Nachbarn, zwei ausgedehnte PCA-Achsen und eine schmale
+Normalrichtung (Standardabweichung unter 1,8 cm). Einzelne Tropfen oder
+eindimensionale Straehnen erhalten dadurch keine kuenstlichen Filmflaechen.
+Die normale Dichteoberflaeche und deren Yu/Turk-Rekonstruktion bleiben erhalten.
+
+Fuer erkannte Filme werden lokale flache Ellipsoide vereinigt. Dies folgt der
+geometrischen Rekonstruktion aus Abschnitt 5.3 von Ando et al.; die folgenden
+Raster- und Projektionsregeln sind unsere eigene Anpassung fuer diesen Prototyp.
+Der normierte Ellipsoid-Abstand bestimmt die zusaetzliche Oberflaeche,
+statt eine Mindestmenge an physikalischer Teilchendichte zu verlangen.
+Die tangentialen Halbachsen stammen aus der PCA und sind auf 10 cm begrenzt.
+Der Kernel-Mittelpunkt wird nur begrenzt geglaettet. So bleibt die Interpolation
+lokal; beliebig weit entfernte Wasserpakete werden nicht verbunden.
+
+Die Film-Normalrichtung wird zur Rastererfassung voruebergehend auf mindestens
+0,75 Rasterzellen Halbdicke erweitert. Nach Surface Nets und Glaettung wird
+das Mesh entlang der lokalen Normalen wieder auf die kleinere Filmdicke
+zurueckprojiziert. Damit koennen Filme sichtbar bleiben, die duenner als das
+5,5-cm-Raster sind. Die Darstellung braucht kein global feineres Raster.
+An den Becken gehen die Aenderungen in die bisherige Rekonstruktion ueber.
+
+Diese Anzeige ist keine massen- oder volumentreue Oberflaechenmessung.
+Die Zieldicke setzt eine sichtbare Mindestgroesse, auch wenn der physikalische
+Film duenner waere. Sehr nahe Schichten oder kleine Loecher koennen weiterhin
+zusammenlaufen; Topologie und feine Risskanten sind nicht garantiert.
+Surface-Nets-Quads koennen an engen Stellen verwinden. Das Mesh ist weiterhin
+keine garantiert mannigfaltige, fuer technische Volumenmessung geeignete Flaeche.
+
+Der Originalartikel kombiniert FLIP, adaptive Abtastung und anisotrope
+Positionskorrekturen. Hier werden die Split-/Merge-Regeln mit konservativen
+GPU-Kandidatenregeln auf massengewichteten PBF uebertragen. Hinzu kommen
+die oben beschriebene anisotrope Umverteilung und das Geschwindigkeits-
+Resampling. Dies bleibt eine angepasste Implementierung ohne FLIP-Druckgitter.
+Die Umverteilung ist numerische Pflege der Abtastung und keine neue
+physikalische Oberflaechenspannung. Geschwindigkeitsinterpolation kann
+zusaetzliche Diffusion und Impulsaenderungen verursachen. Die isolierten
+Splits und Merges erhalten den Impuls; die gesamte Simulation mit Remapping,
+Waenden, Schwerkraft und Pumpe garantiert keine globale Impulserhaltung.
+Das ist weiterhin ein Forschungsprototyp.
+
+Der Effekt im aktuellen Wasserfall bleibt bisher begrenzt: Viele Pakete
+sind schon als einzelne Straehnen unterwegs und bestehen die Film-Erkennung
+nicht mehr. Es gibt noch keinen verlaesslich geschlossenen Wasservorhang.
+Es werden keine entfernten Strahlen kuenstlich miteinander verbunden.
+Die Becken behalten Kulisse, Material und Rekonstruktionsverfahren; ihre
+Physik kann durch zurueckkehrende Fragmente und Fusionen etwas anders laufen.
+Luftkopplung, kalibrierte Oberflaechenspannung, freie Mesh-Kollisionen und
+beliebige bewegliche Hindernisse fehlen weiterhin. Weitere Grenzen und
+Grundbedienung stehen in Wasserfall_GPU_Liesmich.txt.
+
+Pruefung
+--------
+Masse, Gesamtimpuls und Schwerpunkt isolierter Splits und Merges erhalten.
+Unveraenderte Gleichmassen-Physik: GPU/CPU-Positionsvergleich rund 2,5 Mikrometer.
+Ungleich schwere komprimierte Teilchen: RMS-Ueberdichte von 71,8 auf 0,33 %
+nach acht PBF-Iterationen. Endliche Positionen und unveraenderte Masse.
+
+Kontrollierter Dehnungstest ohne Druckkorrektur und Schwerkraft, 0,5 s:
+169 feste Teilchen gegen 546 adaptive Teilchen bei gleicher Anfangsmasse.
+95%-Quantil des Abstands von Proben zur naechsten Teilchenposition im selben
+inneren Testbereich: 5,98 cm gegen 3,71 cm (rund 38 % geringer).
+Das prueft die Abtastung, nicht die Wasserfilm-Dynamik oder gerenderte Dicke.
+Siehe FluidSheets_Dehnungstest.png.
+
+Neue Kanten-/Korrekturtests:
+Ein Paket an der Kante wird zu vier Viertelpaketen. Masse, Schwerpunkt und
+Impuls bleiben erhalten; eine Wiederholung verfeinert diese Viertel nicht
+nochmals vorbeugend. Kollisionstest verhindert Kinder in der Plattform.
+Schraege, ungleichmaessig abgetastete Testflaeche mit variablen Massen:
+Nach 25 Korrekturen sinkt der Variationskoeffizient des naechsten Abstandes
+von 0,0978 auf 0,0542 (rund 45 %). Maximaler Einzelschritt dort 0,783 mm.
+Schwerpunktdrift rund 1,3e-8 m, keine erkennbare Verdickung normal zur Ebene.
+Ein konstantes Geschwindigkeitsfeld bleibt bis unter 0,000001 m/s erhalten.
+Staerke 0 veraendert keine Positionen. Harte Verschiebungsgrenze geprueft.
+
+20 Sekunden Wasserfall-Kreislauf auf RTX 3080 Ti, gleiche Anfangsfuellung:
+Kante aus / Korrektur 0: rund 66.625 Teilchen, maximal 66.627.
+Kante ein / Korrektur 0: rund 76.879 Teilchen, maximal 84.012.
+Kante ein / Korrektur 0,35: rund 76.827 Teilchen, maximal 84.125.
+Im Fall etwa 6.200 statt 1.500 Rechenteilchen. Endliche Zustaende, kein
+Durchtritt durch den Beckenboden. Maximaler RMS-Ueberdichtefehler rund 0,89 %.
+Die maximale Gesamtmassen-Abweichung liegt bei rund 0,00043 Anfangspaketen
+von insgesamt 66.372. Das entspricht Gleitkomma-Rundung bei vielen Splits.
+Sechs Physikschritte auf der GPU-Zeitachse: ca. 6,85 / 11,76 / 12,82 ms.
+Inklusive Ruecklesen: ca. 7,98 / 12,96 / 14,07 ms. Die dichtere Abtastung
+kostet merklich Rechenzeit. Zeitstempel umfassen auch Synchronisationspausen.
+Blender-Mesh und Rendering kosten weiterhin zusaetzliche Zeit.
+Der Aufbau des Teilchen-Meshes bei wechselnder Anzahl verwendet jetzt die
+native Vertex-Allokation statt einer Python-Schleife durch alle Punkte.
+Nach dieser Aenderung wurden in der Live-Glass-Ansicht etwa 11 Updates/s bei
+rund einfachem Simulations-Echtzeittempo beobachtet. Dies sind keine Render-FPS.
+
+Die sichtbare Verbesserung bleibt begrenzt. Im Frontvergleich einer einzelnen
+Momentaufnahme nach 20 s bedeckt das erzeugte Mesh ca. 19 / 21 / 21 % des
+gezeigten Fallbereichs. Dies ist keine zeitliche Statistik oder physikalische
+Genauigkeitsmessung. Die Positionskorrektur liefert hier keinen nachgewiesenen
+zusaetzlichen Flaechengewinn gegenueber der Kantenverfeinerung allein.
+Ein verlaesslich geschlossener Vorhang entsteht weiterhin nicht.
+Siehe FluidSheets_Kantenvergleich.png und FluidSheets_Kantenpruefung.json.
+Diese Messung betrifft die Kanten-/Korrekturerweiterung bei ausgeschalteter
+neuer Duennfilm-Darstellung. Raster und physikalischer Kernelradius bleiben gleich.
+
+Neue Duennfilm-Pruefung (gleicher eingefrorener Wasserfallzustand):
+Positionen, Geschwindigkeiten, Massen und Physik-Messwerte vor/nach Umschalten
+bytegleich. Die Becken-Meshes unter z=0,15 und ueber z=4,26 m stimmen bis auf
+3 Mikrometer ueberein. Materialverbindungen bleiben unveraendert.
+Rund 3.837 geometrische Film-Kerne werden aus denselben Teilchen erkannt.
+Frontprojektion: Abdeckung etwa 20,7 % vorher / 30,0 % nachher. Dies ist eine
+einzelne Momentaufnahme der Geometrie, keine physikalische Genauigkeitsmessung.
+Ein komplett geschlossener Vorhang entsteht weiterhin nicht.
+
+GPU-Oberflaeche etwa 2,07 / 3,62 ms; einschliesslich Mesh-Ruecklesen etwa
+2,51 / 4,03 ms. Mesh von rund 30.824 auf 32.029 Vertices und 31.038 auf
+32.228 Quads. Die CPU-Meshuebergabe und Blender-Darstellung kommen hinzu.
+Zeiten schwanken mit der GPU-Auslastung. Das globale Raster bleibt bei 0,055 m.
+
+Duenn besetzte Testflaeche: vorher keine Oberflaeche, mit Duennfilm-Darstellung
+vollstaendige Abdeckung des geprueften inneren Bereichs. Getestet achsenparallel
+und schraeg, jeweils an vier verschiedenen Positionen relativ zum Raster.
+Bei Zieldicke 12 mm liegt die gemessene normale Halbbreite (95%-Quantil im
+inneren Bereich) etwa zwischen 4,4 und 6,5 mm. Einzelne Tropfen und eine
+einzelne Teilchenlinie werden nicht als Filme erkannt. Zwei 28 cm getrennte
+Flaechen bleiben getrennt; ein Testloch von 36 cm Durchmesser bleibt offen.
+Alle Testvertices endlich, Indizes gueltig, keine Quads mit verschwindender
+Flaeche im geprueften Wasserfallzustand.
+Blender 4.5.1 und 5.2.0: pausiertes Umschalten, Dickenaenderung, Betrieb ohne
+Yu/Turk, Teilchenansicht und unveraenderte Materialien geprueft.
+Siehe FluidSheets_Duennfilmvergleich.png und FluidSheets_Duennfilmpruefung.json.
+
+Blender 4.5.1 und 5.2.0: neue Regler, dynamische Meshgroesse,
+massenabhaengige Teilchenanzeige und unveraenderte Materialverbindungen geprueft.
+Messwerte schwanken mit der GPU-Auslastung. Keine Garantie fuer konstante FPS.
+Die aelteren Tests und ihre Rohwerte stehen separat in FluidSheets_Pruefung.json.
+Das separate Hintergrund-Vorschaubild zeigt Glas derzeit weiss; die Live-
+Ansicht verwendet das bisherige Glass-Material unveraendert.
+
+Dateien
+-------
+wasserfall_fluid_sheets.py: Steuerung und Blender-UI.
+pbf_gpu_sheets.cpp / pbf_gpu_filmzero.dll: aktuelle DirectCompute-Bruecke.
+pbf_gpu_sheetflow.dll / pbf_gpu_sheets.dll: alte Builds, werden nicht geladen.
+pbf_gpu_sheets.hlsl: GPU-Physik, Split/Merge und Rekonstruktion.
+wasserfall_pbf.py / wasserfall_echtzeit.py: bisherige Szenenhelfer.
+Ihre CPU-Solver werden in dieser Variante nicht ausgefuehrt.
+
+Optionaler Neubau: Blender mit dieser DLL vorher schliessen.
+In einer x64 Native Tools Command Prompt im Ausgabeordner:
+cl /O2 /MD /std:c++17 /EHsc /LD pbf_gpu_sheets.cpp /Fe:pbf_gpu_filmzero.dll /link d3d11.lib d3dcompiler.lib dxgi.lib
+Die HLSL-Kernels werden bei jedem Start aus pbf_gpu_sheets.hlsl kompiliert.
+
+Quellen
+-------
+Ando / Thuerey / Tsuruno (2012): Preserving Fluid Sheets with Adaptively
+Sampled Anisotropic Particles.
+https://ryichando.graphics/sheetflip/tvcg.html
+https://ryichando.graphics/sheetflip/download/tvcg.pdf
+Yu / Turk: Reconstructing Surfaces of Particle-Based Fluids Using Anisotropic Kernels.
+https://faculty.cc.gatech.edu/~turk/my_papers/sph_surfaces.pdf
+Macklin / Mueller: Position Based Fluids.
+https://mmacklin.com/pbf_sig_preprint.pdf
+
+Aenderung 13.12.2026: Zugkorrektur ausgeschaltet
+------------------------------------------------
+Zusammenhalt steht jetzt standardmaessig auf 0,00. Damit wird im PBF-Kernel
+C=max(rho-1,0): Unterdichte Nachbarschaften erzeugen keinen Dichtezug.
+Druck gegen Ueberkompression, Viskositaet, adaptive Verfeinerung, anisotrope
+Umverteilung und Duennfilm-Darstellung bleiben mit ihren bisherigen Einstellungen aktiv.
+Der Regler bleibt fuer direkte Vergleiche verfuegbar.
+
+Darstellung gestreckter Filme (13.12.2026)
+---------------------------------------
+Die bisherige Erkennung verwarf aufgefaecherte Teilchenwolken, sobald deren
+normale Standardabweichung 18 mm ueberschritt. Im gespeicherten Zustand gab es
+unten viele gleichmaessige Messpunkte, aber keine rekonstruierte Filmflaeche.
+Der neue StretchFilm-Kernel prueft zusaetzlich ein 30-cm-Umfeld auf flaechenartige
+Struktur und gemeinsam fallende Geschwindigkeiten. Er arbeitet nur im freien
+Fall und nur als Ergaenzung fuer bisher nicht erkannte, duenn besetzte Bereiche.
+Die tangentiale Stuetzweite bleibt maximal 10 cm; der groessere Suchradius
+vergroessert nicht die geometrische Reichweite einzelner Rekonstruktionskerne.
+Die neue DLL heisst pbf_gpu_filmzero.dll; Quellcode weiterhin pbf_gpu_sheets.cpp
+und pbf_gpu_sheets.hlsl. Der Controller verwendet automatisch die neue DLL.
+
+Am eingefrorenen Zustand (79.677 Teilchen, Zusammenhalt 0) wurde geprueft:
+- Positionen, Geschwindigkeiten und Massen exakt unveraendert.
+- Becken-Meshes oben und unten identisch bis auf Sortierung/Rundung (<3 Mikrometer).
+- Sichtbare projizierte Abdeckung x=-1..1 m, z=0,4..1,3 m: 0 -> 99,7 Prozent.
+- Einzelteilchen, einzelne Straehne, getrennte Schichten und ein grosses Loch
+  werden weiterhin nicht zu einer geschlossenen gemeinsamen Filmflaeche.
+- Film-Darstellung im gemessenen Zustand ca. 2,8 ms GPU-Zeit.
+
+Das ist eine Darstellungskorrektur. Sie rekonstruiert aus der vorhandenen
+Teilchenwolke zusammenhaengende Oberflaechen, beweist aber keine physikalisch
+korrekte Filmstaerke. Insbesondere kann die Wolke weiterhin zu breit in
+Normalenrichtung sein; die Rekonstruktion ist nicht exakt volumengetreu.
+Wasserfall_Filmkorrektur.png und Wasserfall_Filmkorrektur_Pruefung.json
+dokumentieren den Vergleich am identischen Zustand.
+
+Filmdicke auf null setzen (13.12.2026)
+------------------------------------
+Blender-Regler und GPU-Schnittstelle erlauben nun 0 statt mindestens 4 mm.
+0 bedeutet automatische Darstellungsdicke aus der lokalen Teilchenverteilung,
+nicht geometrisch exakt null. Positive Werte bleiben manuelle Vorgaben.
+Der zweite Film-Erkennungsschritt ermittelt bei 0 ebenfalls eine positive
+Dicke, damit Vorder- und Rueckseite nicht aufeinander kollabieren.
+Geprueft: 0 -> 50 mm -> 0 liefert wieder dasselbe automatische Mesh;
+keine NaN-Werte, Teilchenpositionen/Geschwindigkeiten/Massen unveraendert.
+Blender-RNA-Grenze und Aktualisierung im pausierten Zustand ebenfalls geprueft.
+Aktuelle DLL: pbf_gpu_filmzero.dll.

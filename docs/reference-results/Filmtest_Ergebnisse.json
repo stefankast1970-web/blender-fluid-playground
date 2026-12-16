@@ -1,0 +1,166 @@
+{
+  "seconds": 8,
+  "warmup_seconds": 2,
+  "dt": 0.005555555555555556,
+  "density_kg_m3": 1000,
+  "width_m": 2,
+  "depth_m": 0.15,
+  "initial_speed_m_s": 0.9,
+  "source_kg_s": 270,
+  "gauges_z_m": [
+    4,
+    3,
+    2,
+    1
+  ],
+  "cases": {
+    "Ballistisch": {
+      "particles": 1752,
+      "source_kg_s": 270,
+      "mean_flux_kg_s": [
+        270.0,
+        270.0,
+        270.0,
+        270.0
+      ],
+      "std_flux_kg_s": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "interior_flux_cv": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "outside_fraction": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sampling_gaps_5cm_10cm_max_m": [
+        0.04676641321232933,
+        0.0,
+        0.06958123300456741
+      ],
+      "gpu_ms_per_6steps_median": 1.0204800367355347,
+      "mass_balance_error_kg": 0.0,
+      "gauge_balance_max_error_kg": 0.0,
+      "elapsed_s": 4.520352499996079
+    },
+    "PBF_grob": {
+      "particles": 1737,
+      "source_kg_s": 270,
+      "mean_flux_kg_s": [
+        269.8541666666667,
+        270.0833333333333,
+        269.8541666666667,
+        270.0416666666667
+      ],
+      "std_flux_kg_s": [
+        3.5640834687507286,
+        5.675544516216532,
+        4.502844394256689,
+        2.922315957516496
+      ],
+      "interior_flux_cv": [
+        0.18251411246389448,
+        0.30594514936461037,
+        0.33551983312377276,
+        0.33495531375978
+      ],
+      "outside_fraction": [
+        0.0006176175403381456,
+        0.011184819500154273,
+        0.01721608893692581,
+        0.021138713161549142
+      ],
+      "sampling_gaps_5cm_10cm_max_m": [
+        0.6199888262066334,
+        0.26130324585070724,
+        0.280215283671624
+      ],
+      "gpu_ms_per_6steps_median": 2.9752320051193237,
+      "mass_balance_error_kg": 0.0,
+      "gauge_balance_max_error_kg": 0.0,
+      "elapsed_s": 4.851670100004412
+    },
+    "PBF_ohne_Zusammenhalt": {
+      "particles": 1752,
+      "source_kg_s": 270,
+      "mean_flux_kg_s": [
+        270.0,
+        270.0,
+        270.0,
+        270.0
+      ],
+      "std_flux_kg_s": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "interior_flux_cv": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "outside_fraction": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sampling_gaps_5cm_10cm_max_m": [
+        0.046684653748671416,
+        0.0,
+        0.07188156977970506
+      ],
+      "gpu_ms_per_6steps_median": 2.351263999938965,
+      "mass_balance_error_kg": 0.0,
+      "gauge_balance_max_error_kg": 0.0,
+      "elapsed_s": 4.63445350000984
+    },
+    "PBF_fein": {
+      "particles": 6869,
+      "source_kg_s": 270,
+      "mean_flux_kg_s": [
+        269.734375,
+        270.453125,
+        268.9583333333333,
+        269.953125
+      ],
+      "std_flux_kg_s": [
+        2.8144813622658202,
+        5.421920028631463,
+        7.720050216625681,
+        9.854446073822466
+      ],
+      "interior_flux_cv": [
+        0.16441689985283156,
+        0.3750469422478939,
+        0.44552080316980286,
+        0.4929004384975098
+      ],
+      "outside_fraction": [
+        1.9309119697233002e-05,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sampling_gaps_5cm_10cm_max_m": [
+        0.5174352056250511,
+        0.23942577603357587,
+        0.29176928473617114
+      ],
+      "gpu_ms_per_6steps_median": 6.238895893096924,
+      "mass_balance_error_kg": 0.0,
+      "gauge_balance_max_error_kg": 0.0,
+      "elapsed_s": 15.060935499990592
+    }
+  }
+}

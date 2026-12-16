@@ -1,0 +1,13 @@
+{
+  "sequence_m": [
+    0,
+    0.05,
+    0
+  ],
+  "zero_roundtrip_same_mesh": true,
+  "finite_geometry": true,
+  "positive_inferred_thickness": true,
+  "physics_unchanged": true,
+  "auto_vertices": 37783,
+  "thick_vertices": 37783
+}

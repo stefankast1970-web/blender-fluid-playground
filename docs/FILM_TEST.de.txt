@@ -1,0 +1,90 @@
+KONTROLLIERTER WASSERFILMTEST
+Stand: 13.12.2026
+
+Start
+Wasserfilm_Test_starten.cmd startet die separate Vergleichsszene und den
+Python-Controller. Verwendet die vorhandene Blender-5.2-Installation, sonst 4.5.
+Geprueft in Blender 4.5.1 LTS und 5.2.0 LTS auf RTX 3080 Ti / DirectCompute.
+Bei manuellem Oeffnen: Im Scripting-Arbeitsbereich START_FILMTEST.py ausfuehren.
+Bedienung rechts unter Filmtest: Start/Pause, Neustart, Einzelschritt.
+Standardmaessig Messpunkte; optional bestehende Duennfilm-Oberflaeche.
+
+Versuchsaufbau
+Vier Quellen mit identischen physikalischen Vorgaben:
+Breite 2 m, Tiefe 0,15 m, Anfangsgeschwindigkeit senkrecht abwaerts 0,9 m/s.
+Nominale Dichte 1000 kg/m3, daher Q = 0,27 m3/s und Massenstrom = 270 kg/s.
+Jeder feste Schritt (1/180 s) fuehrt exakt 1,5 kg zu.
+Quelle z = 4,2 m, offener Ablauf unter z = 0,5 m. Keine Kollisionen,
+keine Rueckfoerderung, kein Becken, kein Mantaflow.
+Der Zulauf haengt nicht von belegten Plaetzen oder freier Teilchenmasse ab.
+Kapazitaetsueberschreitung bricht mit Fehlermeldung ab, statt Masse wegzulassen.
+
+Grobe Quelle: 40 Spalten, 3 Tiefenlagen, 12 Pakete je Schritt a 0,125 kg.
+Feinere Quelle: 80 Spalten, 3 Tiefenlagen, 48 Pakete je Schritt a 0,03125 kg.
+Ein zyklischer Permutationsplan verteilt den Zulauf ueber den Querschnitt.
+Feiner bedeutet hier mehr Abtastungen quer und laengs der Stroemung;
+der Kernelradius bleibt bei 10 cm, die Tiefenabtastung bei 5 cm.
+Das ist KEINE vollstaendige Konvergenzstudie mit verkleinertem Kernelradius.
+
+Die vier Faelle
+1. Reine Fallbewegung: Gravitation, keine Druckkorrektur, keine Viskositaet.
+2. Unser PBF: 4 Dichteiterationen, XSPH 0,015, Zusammenhalt 0,5.
+3. Dasselbe PBF, Zusammenhalt 0: unterdichte Nachbarschaften erzeugen keinen
+   Dichtezug. Die kleine kuenstliche Repulsion bleibt erhalten.
+4. PBF wie Fall 2, mit vierfacher Zahl leichterer Quellpakete.
+Adaptive Teilung, Randverfeinerung und anisotrope Umverteilung sind in diesen
+Isolationsversuchen aus. Die optionale Darstellung beeinflusst keine Messung.
+Zusammenhalt bezeichnet hier unsere negative Dichtekorrektur, KEINE physikalisch
+kalibrierte Oberflaechenspannung.
+
+Messverfahren und Pruefungen
+8 s Simulationszeit je Fall; Auswertung nach 2 s Einschwingen.
+Durchtritte durch z = 4 / 3 / 2 / 1 m werden auf der GPU massengewichtet
+gezaehlt, inklusive Rueckdurchtritten. Breite: 20 Bins a 10 cm plus Aussenbins.
+GPU-Masseneinheiten: 12,5 mg; alle eingesetzten Paketmassen sind exakt darstellbar.
+Unabhaengige Kontrolle: zugefuehrte Masse minus Bestand oberhalb jeder Ebene
+muss der netto hindurchgetretenen Masse entsprechen.
+Globale Bilanz: Zulauf - entnommene Masse - aktueller Bestand.
+Beide Bilanzen waren in allen vier aufgezeichneten Laeufen exakt null.
+Alle Positionen/Geschwindigkeiten endlich; kein Austritt aus dem Messgitter.
+Die ballistische Referenz behaelt x/y und die Quellspalten bei.
+Quellmasse nach jedem Sechs-Schritt-Block geprueft: exakt 9 kg.
+
+Die CV-Kennzahl misst Standardabweichung / Mittelwert des Massenstroms ueber
+die inneren 16 Bins (x = -0,8 .. +0,8 m), jeweils in 0,5-s-Fenstern, dann
+zeitlich gemittelt. Null bedeutet gleichmaessige Verteilung in diesem Massstab.
+Die Diagrammpunkte zeigen dagegen einen einzelnen Zustand nach 8 s.
+GPU-Sortierung kann die Rechenreihenfolge und damit einzelne PBF-Muster aendern.
+Die gespeicherten Messreihen dokumentieren einen konkreten Lauf.
+
+Ergebnis des aufgezeichneten Laufs
+Bei z=1 m:
+Fallbewegung: 270,00 kg/s; CV 0 %.
+PBF mit Zusammenhalt: 270,04 kg/s; CV 33,50 %.
+PBF ohne Zug: 270,00 kg/s; CV 0 %.
+PBF mit feinerer Abtastung: 269,95 kg/s; CV 49,29 %.
+Die Mittelwerte ueber 6 s liegen nahe am Zulauf; Unterschiede sind Aenderungen
+des gespeicherten Bestands. Einzelne Halbsekundenfenster schwanken deutlich.
+Mehr Pakete bei unveraendertem Solver beseitigen die Strangbildung hier nicht.
+Der Vergleich mit Fall 3 weist auf die Zugkorrektur als starke Ursache hin.
+
+Grenzen der Aussage
+Gleichmaessige Messpunkte beweisen noch keinen physikalisch korrekten Film.
+Die ballistische Referenz ist kein inkompressibles Fluid und behaelt ihre
+Tiefenlagen bei. Ein idealer stationaerer, inkompressibler Film konstanter Breite
+wuerde sich bei Beschleunigung ausduennen: b(z)=b0*v0/v(z). Bei z=1 m waeren
+das etwa 17 mm; diese Dicke liegt unter unserer Tiefenabtastung.
+Die PBF-Dichtebedingung verhindert ohne Zug vor allem Ueberkompression;
+sie garantiert keine korrekte Filmstaerke in unterabgetasteten Bereichen.
+Die gesonderte Abstandsmetrik (5/10 cm) beschreibt projizierte Abtastluecken,
+keinen beweiskraeftigen Nachweis echter Luftloecher oder Filmrisse.
+Der Test isoliert den freien Fall und ersetzt keine Pruefung der Becken/Kante.
+
+Dateien
+Filmtest_Vergleich.png: vier Momentaufnahmen und Massenstromdiagramme.
+Filmtest_Ergebnisse.json / Filmtest_Messwerte.csv: zusammengefasste Messwerte.
+Filmtest_*.npz: vollstaendige Messreihen, letzter Teilchenzustand und Massen.
+wasserfilm_test.py: Controller, ctypes-Schnittstelle, Blender-Szene und UI.
+filmtest_gpu.cpp/.hlsl/.dll: separater DirectCompute-Testsolver.
+filmtest_pruefen.py: wiederholt die vier Messlaeufe mit NumPy; schreibt JSON/NPZ.
+Die urspruenglichen Wasserfall-Solverdateien wurden fuer diesen Test nicht geaendert.
