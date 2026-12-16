@@ -1,5 +1,10 @@
 # Blender GPU Fluid Playground
 
+
+> **Mit KI-Unterstützung entwickelt.** Dieses Projekt ist mit KI-Unterstützung entstanden, einschließlich der Arbeit am Quellcode und an der Dokumentation.
+>
+> **Developed with AI assistance.** This project was developed with AI assistance, including work on the source code and documentation.
+
 > **Bisher nur auf meiner NVIDIA GeForce RTX 3080 Ti unter Windows getestet.** Ob der Simulator auf anderen Grafikkarten startet und brauchbar läuft, weiß ich bisher nicht.
 >
 > **Tested only on my NVIDIA GeForce RTX 3080 Ti under Windows.** I do not yet know whether it starts or runs usefully on other graphics cards.
